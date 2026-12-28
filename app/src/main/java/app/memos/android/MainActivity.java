@@ -102,7 +102,7 @@ public class MainActivity extends Activity {
     private static final int TOP_BAR_LONG_PRESS_DP = 64;
     private static final int EDGE_SWIPE_START_DP = 32;
     private static final int EDGE_SWIPE_DISTANCE_DP = 28;
-    private static final int EDGE_SWIPE_TOP_AREA_DP = 200;
+    private static final float EDGE_SWIPE_TOP_AREA_RATIO = 0.5f;
     private static final int GESTURE_EXCLUSION_WIDTH_DP = 32;
     private static final long EDGE_SWIPE_RECENT_MS = 700L;
     private static final int GEAR_ICON_LIGHT_SURFACE = 0xFF3C4740;
@@ -348,12 +348,10 @@ public class MainActivity extends Activity {
     }
 
     private int edgeSwipeTopLimitPx() {
-        float density = getResources().getDisplayMetrics().density;
-        int topAreaHeight = Math.round(EDGE_SWIPE_TOP_AREA_DP * density);
-        if (root == null || root.getHeight() <= 0) {
-            return topInsetPx + topAreaHeight;
-        }
-        return Math.min(root.getHeight(), topAreaHeight);
+        int height = root != null && root.getHeight() > 0
+                ? root.getHeight()
+                : getResources().getDisplayMetrics().heightPixels;
+        return Math.round(height * EDGE_SWIPE_TOP_AREA_RATIO);
     }
 
     private boolean isEdgeSwipeStart(float x, float y) {
