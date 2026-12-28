@@ -135,7 +135,7 @@
 - Debug：`target/app/outputs/apk/debug/Memos-debug.apk`
 - Release：`target/app/outputs/apk/release/Memos-release.apk`
 
-本地没有配置 release keystore 时，Release 构建会回退使用 debug key，仅适合本地自测。正式发布由 GitHub Actions 自动完成：推送 `v*` 标签（例如 `v1.0.0`）或在 Actions 页面手动运行 **Android Release** 工作流，工作流会运行单元测试、使用仓库 Secrets 中的 release keystore 签名构建，并把通用 APK 与 `SHA256SUMS.txt` 上传到 GitHub Release。
+本地没有配置 release keystore 时，Release 构建会回退使用 debug key，仅适合本地自测。正式发布由 GitHub Actions 自动完成：推送 `v*` 标签（例如 `v0.1.0`）或在 Actions 页面手动运行 **Android Release** 工作流，工作流会运行单元测试、使用仓库 Secrets 中的 release keystore 签名构建，并把通用 APK 与 `SHA256SUMS.txt` 上传到 GitHub Release。
 
 如需在本地使用正式 release key，可设置以下环境变量：
 
