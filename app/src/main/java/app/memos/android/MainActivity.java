@@ -133,6 +133,8 @@ public class MainActivity extends Activity {
     private String browserBaseUrl;
     private LocalMemosProxy proxy;
     private int currentSurfaceColor = COLOR_SETUP;
+    private ThemePalette currentPalette;
+    private volatile boolean systemDark;
     private boolean setupMode = true;
     private boolean connectInFlight = false;
     private boolean hintPendingOnLoad = false;
@@ -217,6 +219,7 @@ public class MainActivity extends Activity {
 
         executor = Executors.newSingleThreadExecutor();
         mainHandler = new Handler(Looper.getMainLooper());
+        systemDark = isSystemDarkMode();
         locationManager = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
         themeScript = readAsset("theme-bridge.js") + "\n;\n"
                 + readAsset("geolocation-bridge.js") + "\n;\n" + readAsset("overlay-bridge.js") + "\n;\n"
@@ -386,7 +389,18 @@ public class MainActivity extends Activity {
         WebView.setWebContentsDebuggingEnabled(
                 (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0);
 
-        webView.addJavascriptInterface(new MemosWebBridge(this::onThemeReportedFromJs,
+        MemosWebBridge.ThemeListener themeListener = new MemosWebBridge.ThemeListener() {
+            @Override
+            public void onThemeChanged(String color, String appearance) {
+                onThemeReportedFromJs(color, appearance);
+            }
+
+            @Override
+            public void onThemeSnapshot(String payload) {
+                onThemeSnapshotFromJs(payload);
+            }
+        };
+        webView.addJavascriptInterface(new MemosWebBridge(themeListener, () -> systemDark,
                 this::onJsLocationRequested, this::onBackendUnavailableFromJs,
                 this::onPageOverlayReportedFromJs), "MemosAndroid");
         webView.setWebViewClient(new MemosWebViewClient());
@@ -666,6 +680,23 @@ public class MainActivity extends Activity {
         int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
                 | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
         controller.setSystemBarsAppearance(lightIcons ? 0 : mask, mask);
+    }
+
+    private void onThemeSnapshotFromJs(String payload) {
+        final ThemePalette palette = ThemePalette.fromSnapshot(payload);
+        if (palette == null) {
+            return;
+        }
+        runOnUiThread(() -> {
+            currentPalette = palette;
+            ThemeStore.save(MainActivity.this, palette);
+            if (setupMode || webView == null || errorOverlay.getVisibility() == View.VISIBLE) {
+                return;
+            }
+            if (palette.barColor != currentSurfaceColor) {
+                applySurfaceColor(palette.barColor, true);
+            }
+        });
     }
 
     private void onThemeReportedFromJs(String color, String appearance) {
@@ -1447,13 +1478,29 @@ public class MainActivity extends Activity {
         }
     }
 
+    private boolean isSystemDarkMode() {
+        int mode = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+        return mode == Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    private void syncSystemDarkToJs() {
+        if (webView == null) {
+            return;
+        }
+        webView.evaluateJavascript("window.__memosNativeUpdateSystemDark && window.__memosNativeUpdateSystemDark("
+                + (systemDark ? "true" : "false") + ");", null);
+    }
+
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
+        systemDark = (newConfig.uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                == Configuration.UI_MODE_NIGHT_YES;
         if (root != null) {
             root.requestApplyInsets();
         }
         if (webView != null && !setupMode) {
+            syncSystemDarkToJs();
             webView.evaluateJavascript(JS_REPORT_THEME, null);
         }
     }
@@ -1461,9 +1508,11 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        systemDark = isSystemDarkMode();
         if (webView != null) {
             webView.onResume();
             if (!setupMode && currentBaseUrl != null) {
+                syncSystemDarkToJs();
                 webView.evaluateJavascript(JS_REPORT_THEME, null);
             }
         }
