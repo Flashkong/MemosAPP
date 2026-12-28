@@ -6,6 +6,13 @@ import android.webkit.JavascriptInterface;
 public final class MemosWebBridge {
     public interface ThemeListener {
         void onThemeChanged(String color, String appearance);
+
+        default void onThemeSnapshot(String payload) {
+        }
+    }
+
+    public interface SystemDarkProvider {
+        boolean isSystemDark();
     }
 
     public interface LocationRequestListener {
@@ -21,13 +28,16 @@ public final class MemosWebBridge {
     }
 
     private final ThemeListener themeListener;
+    private final SystemDarkProvider systemDarkProvider;
     private final LocationRequestListener locationListener;
     private final LoadErrorListener loadErrorListener;
     private final OverlayListener overlayListener;
 
-    public MemosWebBridge(ThemeListener themeListener, LocationRequestListener locationListener,
+    public MemosWebBridge(ThemeListener themeListener, SystemDarkProvider systemDarkProvider,
+            LocationRequestListener locationListener,
             LoadErrorListener loadErrorListener, OverlayListener overlayListener) {
         this.themeListener = themeListener;
+        this.systemDarkProvider = systemDarkProvider;
         this.locationListener = locationListener;
         this.loadErrorListener = loadErrorListener;
         this.overlayListener = overlayListener;
@@ -39,6 +49,19 @@ public final class MemosWebBridge {
             return;
         }
         themeListener.onThemeChanged(color, appearance == null ? "" : appearance);
+    }
+
+    @JavascriptInterface
+    public void onThemeSnapshot(String payload) {
+        if (payload == null || payload.isEmpty() || payload.length() > 8192) {
+            return;
+        }
+        themeListener.onThemeSnapshot(payload);
+    }
+
+    @JavascriptInterface
+    public boolean isSystemDark() {
+        return systemDarkProvider != null && systemDarkProvider.isSystemDark();
     }
 
     @JavascriptInterface

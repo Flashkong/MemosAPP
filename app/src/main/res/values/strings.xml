@@ -20,6 +20,9 @@
 
     <string name="settings_title">设置</string>
     <string name="settings_subtitle">切换服务器后需要重新登录。</string>
+    <string name="settings_check_update">检测更新</string>
+    <string name="settings_has_update">有更新</string>
+    <string name="settings_checking_update">检测中…</string>
     <string name="settings_url_hint">服务器地址，例如 http://192.168.1.10:5230</string>
     <string name="settings_save">保存并切换</string>
     <string name="settings_reload">重新加载</string>
@@ -41,6 +44,35 @@
     <string name="toast_cache_cleared">缓存已清除</string>
     <string name="toast_file_picker_unavailable">没有可用的文件选择器</string>
     <string name="toast_cleared_for_new_server">已切换服务器</string>
+
+    <string name="update_title">检查更新</string>
+    <string name="update_back">返回</string>
+    <string name="update_recheck">重新检查</string>
+    <string name="update_current_version">当前版本 v%1$s</string>
+    <string name="update_checking_title">正在检查更新…</string>
+    <string name="update_checking_detail">请稍候</string>
+    <string name="update_up_to_date_title">已是最新版本</string>
+    <string name="update_up_to_date_detail">当前版本 v%1$s 已是最新</string>
+    <string name="update_available_title">发现新版本 v%1$s</string>
+    <string name="update_check_failed_title">检查更新失败</string>
+    <string name="update_check_retry">重新检查</string>
+    <string name="update_check">检查更新</string>
+    <string name="update_checking_button">检查中…</string>
+    <string name="update_download">下载更新</string>
+    <string name="update_downloading_title">正在下载更新</string>
+    <string name="update_downloading_button">正在下载…</string>
+    <string name="update_downloaded_title">更新已下载</string>
+    <string name="update_downloaded_detail">版本 v%1$s · %2$s，点击安装</string>
+    <string name="update_install">安装更新</string>
+    <string name="update_download_failed_title">下载失败</string>
+    <string name="update_download_failed_retry">重新下载</string>
+    <string name="update_notes_title">更新内容</string>
+    <string name="update_notes_latest_title">最新版本内容</string>
+    <string name="update_progress_format">已下载 %1$d%% · %2$s / %3$s</string>
+    <string name="update_progress_unknown">已下载 %1$s</string>
+    <string name="update_install_failed">无法调起系统安装器</string>
+    <string name="update_install_permission_failed">无法打开安装权限设置</string>
+    <string name="update_install_need_file">安装包不存在，请重新下载</string>
 
     <string name="shortcut_change_server_short">切换服务器</string>
     <string name="shortcut_change_server_long">切换 Memos 服务器</string>

@@ -2,7 +2,6 @@ package app.memos.android;
 
 import android.Manifest;
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.app.Dialog;
 import android.app.DownloadManager;
 import android.content.ActivityNotFoundException;
@@ -103,7 +102,7 @@ public class MainActivity extends Activity {
     private static final int TOP_BAR_LONG_PRESS_DP = 64;
     private static final int EDGE_SWIPE_START_DP = 32;
     private static final int EDGE_SWIPE_DISTANCE_DP = 28;
-    private static final int EDGE_SWIPE_TOP_AREA_DP = 200;
+    private static final float EDGE_SWIPE_TOP_AREA_RATIO = 0.5f;
     private static final int GESTURE_EXCLUSION_WIDTH_DP = 32;
     private static final long EDGE_SWIPE_RECENT_MS = 700L;
     private static final int GEAR_ICON_LIGHT_SURFACE = 0xFF3C4740;
@@ -133,6 +132,8 @@ public class MainActivity extends Activity {
     private String browserBaseUrl;
     private LocalMemosProxy proxy;
     private int currentSurfaceColor = COLOR_SETUP;
+    private ThemePalette currentPalette;
+    private volatile boolean systemDark;
     private boolean setupMode = true;
     private boolean connectInFlight = false;
     private boolean hintPendingOnLoad = false;
@@ -152,7 +153,11 @@ public class MainActivity extends Activity {
     private String pendingDownloadMimeType;
 
     private Dialog settingsDialog;
-    private AlertDialog clearDataDialog;
+    private Dialog clearDataDialog;
+    private View settingsSheetView;
+    private View confirmSheetView;
+    private TextView updateButtonView;
+    private View updateDotView;
 
     private int topInsetPx;
     private float topBarTouchDownX;
@@ -217,6 +222,7 @@ public class MainActivity extends Activity {
 
         executor = Executors.newSingleThreadExecutor();
         mainHandler = new Handler(Looper.getMainLooper());
+        systemDark = isSystemDarkMode();
         locationManager = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
         themeScript = readAsset("theme-bridge.js") + "\n;\n"
                 + readAsset("geolocation-bridge.js") + "\n;\n" + readAsset("overlay-bridge.js") + "\n;\n"
@@ -236,6 +242,9 @@ public class MainActivity extends Activity {
             showSetup();
         }
         handleChangeServerIntent(getIntent());
+        UpdateManager updateManager = UpdateManager.get(this);
+        updateManager.cleanupIfInstalled(this);
+        updateManager.checkForUpdates(true, (release, hasUpdate, error) -> refreshUpdateButtonState());
     }
 
     @Override
@@ -339,12 +348,10 @@ public class MainActivity extends Activity {
     }
 
     private int edgeSwipeTopLimitPx() {
-        float density = getResources().getDisplayMetrics().density;
-        int topAreaHeight = Math.round(EDGE_SWIPE_TOP_AREA_DP * density);
-        if (root == null || root.getHeight() <= 0) {
-            return topInsetPx + topAreaHeight;
-        }
-        return Math.min(root.getHeight(), topAreaHeight);
+        int height = root != null && root.getHeight() > 0
+                ? root.getHeight()
+                : getResources().getDisplayMetrics().heightPixels;
+        return Math.round(height * EDGE_SWIPE_TOP_AREA_RATIO);
     }
 
     private boolean isEdgeSwipeStart(float x, float y) {
@@ -386,7 +393,18 @@ public class MainActivity extends Activity {
         WebView.setWebContentsDebuggingEnabled(
                 (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0);
 
-        webView.addJavascriptInterface(new MemosWebBridge(this::onThemeReportedFromJs,
+        MemosWebBridge.ThemeListener themeListener = new MemosWebBridge.ThemeListener() {
+            @Override
+            public void onThemeChanged(String color, String appearance) {
+                onThemeReportedFromJs(color, appearance);
+            }
+
+            @Override
+            public void onThemeSnapshot(String payload) {
+                onThemeSnapshotFromJs(payload);
+            }
+        };
+        webView.addJavascriptInterface(new MemosWebBridge(themeListener, () -> systemDark,
                 this::onJsLocationRequested, this::onBackendUnavailableFromJs,
                 this::onPageOverlayReportedFromJs), "MemosAndroid");
         webView.setWebViewClient(new MemosWebViewClient());
@@ -668,6 +686,80 @@ public class MainActivity extends Activity {
         controller.setSystemBarsAppearance(lightIcons ? 0 : mask, mask);
     }
 
+    private void onThemeSnapshotFromJs(String payload) {
+        final ThemePalette palette = ThemePalette.fromSnapshot(payload);
+        if (palette == null) {
+            return;
+        }
+        runOnUiThread(() -> {
+            currentPalette = palette;
+            ThemeStore.save(MainActivity.this, palette);
+            if (setupMode || webView == null || errorOverlay.getVisibility() == View.VISIBLE) {
+                return;
+            }
+            if (settingsDialog != null && settingsDialog.isShowing() && settingsSheetView != null) {
+                ThemeUi.applySettingsSheet(settingsSheetView, palette);
+            }
+            if (clearDataDialog != null && clearDataDialog.isShowing() && confirmSheetView != null) {
+                ThemeUi.applyConfirmDialog(confirmSheetView, palette);
+            }
+            if (palette.barColor != currentSurfaceColor) {
+                applySurfaceColor(palette.barColor, true);
+            }
+        });
+    }
+
+    private ThemePalette resolveCurrentPalette() {
+        if (currentPalette != null) {
+            return currentPalette;
+        }
+        ThemePalette stored = ThemeStore.load(this);
+        if (stored != null) {
+            return stored;
+        }
+        return ThemePalette.defaultsFor("light");
+    }
+
+    private void openUpdatePage() {
+        ThemePalette palette = resolveCurrentPalette();
+        Intent intent = new Intent(this, UpdateActivity.class);
+        intent.putExtra(UpdateActivity.EXTRA_PALETTE, ThemePalette.toJson(palette));
+        if (settingsDialog != null && settingsDialog.isShowing()) {
+            settingsDialog.dismiss();
+        }
+        startActivity(intent);
+    }
+
+    private void refreshUpdateButtonState() {
+        if (updateButtonView == null) {
+            return;
+        }
+        boolean hasUpdate = UpdateManager.hasUpdate(this);
+        updateButtonView.setText(hasUpdate ? R.string.settings_has_update : R.string.settings_check_update);
+        if (updateDotView != null) {
+            updateDotView.setVisibility(hasUpdate ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    private void configureBottomSheet(Dialog dialog, boolean adjustResize) {
+        Window dialogWindow = dialog.getWindow();
+        if (dialogWindow == null) {
+            return;
+        }
+        dialogWindow.setWindowAnimations(R.style.SettingsSheetAnimation);
+        dialogWindow.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        dialogWindow.setGravity(Gravity.BOTTOM);
+        dialogWindow.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        WindowManager.LayoutParams attributes = dialogWindow.getAttributes();
+        attributes.width = ViewGroup.LayoutParams.MATCH_PARENT;
+        attributes.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+        attributes.dimAmount = 0.45f;
+        dialogWindow.setAttributes(attributes);
+        if (adjustResize) {
+            dialogWindow.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        }
+    }
+
     private void onThemeReportedFromJs(String color, String appearance) {
         runOnUiThread(() -> {
             if (setupMode || webView == null || errorOverlay.getVisibility() == View.VISIBLE) {
@@ -873,26 +965,21 @@ public class MainActivity extends Activity {
         final TextView cacheButton = content.findViewById(R.id.settings_cache_button);
         final TextView clearButton = content.findViewById(R.id.settings_clear_button);
         final TextView cancelButton = content.findViewById(R.id.settings_cancel_button);
+        final TextView updateButton = content.findViewById(R.id.settings_update_button);
+
+        updateButtonView = updateButton;
+        updateDotView = content.findViewById(R.id.settings_update_dot);
+        settingsSheetView = content;
 
         urlInput.setText(currentBaseUrl);
         urlInput.setSelection(urlInput.length());
+        ThemeUi.applySettingsSheet(content, resolveCurrentPalette());
+        refreshUpdateButtonState();
         final Dialog dialog = new Dialog(this);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         dialog.setContentView(content);
         dialog.setCanceledOnTouchOutside(true);
-        Window dialogWindow = dialog.getWindow();
-        if (dialogWindow != null) {
-            dialogWindow.setWindowAnimations(R.style.SettingsSheetAnimation);
-            dialogWindow.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            dialogWindow.setGravity(Gravity.BOTTOM);
-            dialogWindow.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-            WindowManager.LayoutParams attributes = dialogWindow.getAttributes();
-            attributes.width = ViewGroup.LayoutParams.MATCH_PARENT;
-            attributes.height = ViewGroup.LayoutParams.WRAP_CONTENT;
-            attributes.dimAmount = 0.45f;
-            dialogWindow.setAttributes(attributes);
-            dialogWindow.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-        }
+        configureBottomSheet(dialog, true);
 
         final boolean[] busy = new boolean[] {false};
 
@@ -981,25 +1068,14 @@ public class MainActivity extends Activity {
             if (busy[0]) {
                 return;
             }
-            clearDataDialog = new AlertDialog.Builder(MainActivity.this)
-                    .setTitle(R.string.clear_confirm_title)
-                    .setMessage(R.string.clear_confirm_message)
-                    .setNegativeButton(R.string.settings_cancel, null)
-                    .setPositiveButton(R.string.clear_confirm_ok, (confirm, which) -> {
-                        if (dialog.isShowing()) {
-                            dialog.dismiss();
-                        }
-                        hideErrorOverlay();
-                        clearWebData(() -> {
-                            if (isFinishing() || isDestroyed() || currentBaseUrl == null) {
-                                return;
-                            }
-                            webView.loadUrl(currentBrowserUrl());
-                            Toast.makeText(MainActivity.this, R.string.toast_data_cleared, Toast.LENGTH_SHORT).show();
-                        });
-                    })
-                    .create();
-            clearDataDialog.show();
+            showClearDataConfirm(dialog);
+        });
+
+        updateButton.setOnClickListener(view -> {
+            if (busy[0]) {
+                return;
+            }
+            openUpdatePage();
         });
 
         cancelButton.setOnClickListener(view -> dialog.dismiss());
@@ -1007,10 +1083,53 @@ public class MainActivity extends Activity {
         dialog.setOnDismissListener(ignored -> {
             if (settingsDialog == dialog) {
                 settingsDialog = null;
+                settingsSheetView = null;
+                updateButtonView = null;
+                updateDotView = null;
             }
         });
 
         settingsDialog = dialog;
+        dialog.show();
+    }
+
+    private void showClearDataConfirm(Dialog settingsDialog) {
+        if (clearDataDialog != null && clearDataDialog.isShowing()) {
+            return;
+        }
+        View content = LayoutInflater.from(this).inflate(R.layout.dialog_confirm, null);
+        confirmSheetView = content;
+        ThemeUi.applyConfirmDialog(content, resolveCurrentPalette());
+        final Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        dialog.setContentView(content);
+        dialog.setCanceledOnTouchOutside(true);
+        configureBottomSheet(dialog, false);
+
+        TextView cancel = content.findViewById(R.id.confirm_cancel_button);
+        TextView confirm = content.findViewById(R.id.confirm_ok_button);
+        cancel.setOnClickListener(view -> dialog.dismiss());
+        confirm.setOnClickListener(view -> {
+            dialog.dismiss();
+            if (settingsDialog != null && settingsDialog.isShowing()) {
+                settingsDialog.dismiss();
+            }
+            hideErrorOverlay();
+            clearWebData(() -> {
+                if (isFinishing() || isDestroyed() || currentBaseUrl == null) {
+                    return;
+                }
+                webView.loadUrl(currentBrowserUrl());
+                Toast.makeText(MainActivity.this, R.string.toast_data_cleared, Toast.LENGTH_SHORT).show();
+            });
+        });
+        dialog.setOnDismissListener(ignored -> {
+            if (clearDataDialog == dialog) {
+                clearDataDialog = null;
+                confirmSheetView = null;
+            }
+        });
+        clearDataDialog = dialog;
         dialog.show();
     }
 
@@ -1447,13 +1566,29 @@ public class MainActivity extends Activity {
         }
     }
 
+    private boolean isSystemDarkMode() {
+        int mode = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+        return mode == Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    private void syncSystemDarkToJs() {
+        if (webView == null) {
+            return;
+        }
+        webView.evaluateJavascript("window.__memosNativeUpdateSystemDark && window.__memosNativeUpdateSystemDark("
+                + (systemDark ? "true" : "false") + ");", null);
+    }
+
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
+        systemDark = (newConfig.uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                == Configuration.UI_MODE_NIGHT_YES;
         if (root != null) {
             root.requestApplyInsets();
         }
         if (webView != null && !setupMode) {
+            syncSystemDarkToJs();
             webView.evaluateJavascript(JS_REPORT_THEME, null);
         }
     }
@@ -1461,9 +1596,14 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        systemDark = isSystemDarkMode();
+        UpdateManager updateManager = UpdateManager.get(this);
+        updateManager.cleanupIfInstalled(this);
+        refreshUpdateButtonState();
         if (webView != null) {
             webView.onResume();
             if (!setupMode && currentBaseUrl != null) {
+                syncSystemDarkToJs();
                 webView.evaluateJavascript(JS_REPORT_THEME, null);
             }
         }
