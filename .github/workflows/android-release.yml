@@ -112,7 +112,7 @@ jobs:
           TAG: ${{ steps.version.outputs.tag }}
         shell: bash
         run: |
-          bash .github/scripts/generate-release-notes.sh "$TAG" "dist/SHA256SUMS.txt" > dist/RELEASE_NOTES.md
+          python3 .github/scripts/generate-release-notes.py "$TAG" "dist/SHA256SUMS.txt" > dist/RELEASE_NOTES.md
           test -s dist/RELEASE_NOTES.md
 
       - name: Upload workflow artifact
