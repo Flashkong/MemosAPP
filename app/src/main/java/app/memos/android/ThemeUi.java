@@ -139,7 +139,11 @@ final class ThemeUi {
         return ThemeColor.prefersLightIcons(background) ? 0xFFFFFFFF : 0xFF1A1A1A;
     }
 
-    private static ColorStateList buttonTextColors(int enabled, int disabled) {
+    static Drawable cardBackground(Context context, ThemePalette palette) {
+        return roundedRect(context, palette.surfaceColor, 18f, palette.lineColor, 1f);
+    }
+
+    static ColorStateList buttonTextColors(int enabled, int disabled) {
         return new ColorStateList(
                 new int[][]{
                         new int[]{-android.R.attr.state_enabled},
@@ -148,8 +152,8 @@ final class ThemeUi {
                 new int[]{disabled, enabled});
     }
 
-    private static Drawable buttonBackground(Context context, int fill, int pressed, int disabled,
-                                             float radiusDp, int strokeColor, float strokeDp) {
+    static Drawable buttonBackground(Context context, int fill, int pressed, int disabled,
+                                     float radiusDp, int strokeColor, float strokeDp) {
         GradientDrawable shape = new GradientDrawable();
         shape.setShape(GradientDrawable.RECTANGLE);
         shape.setCornerRadius(dp(context, radiusDp));

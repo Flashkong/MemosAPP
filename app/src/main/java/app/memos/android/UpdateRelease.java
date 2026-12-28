@@ -100,6 +100,22 @@ final class UpdateRelease {
                 root.optString("published_at", ""));
     }
 
+    static String formatSize(long bytes) {
+        if (bytes <= 0L) {
+            return "0 B";
+        }
+        if (bytes < 1024L) {
+            return bytes + " B";
+        }
+        if (bytes < 1024L * 1024L) {
+            return String.format(Locale.ROOT, "%.1f KB", bytes / 1024.0);
+        }
+        if (bytes < 1024L * 1024L * 1024L) {
+            return String.format(Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024.0));
+        }
+        return String.format(Locale.ROOT, "%.1f GB", bytes / (1024.0 * 1024.0 * 1024.0));
+    }
+
     String toJson() {
         try {
             JSONObject root = new JSONObject();

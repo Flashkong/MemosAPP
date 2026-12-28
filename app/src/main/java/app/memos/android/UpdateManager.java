@@ -322,6 +322,7 @@ final class UpdateManager {
 
         File targetApk = apkFileFor(release);
         File partFile = new File(targetApk.getParentFile(), targetApk.getName() + ".part");
+        File verifyFile = verificationFileFor(targetApk);
         boolean startWorker = false;
         DownloadState initialProgress = null;
 
@@ -359,6 +360,9 @@ final class UpdateManager {
             if (partFile.exists()) {
                 partFile.delete();
             }
+            if (verifyFile.exists()) {
+                verifyFile.delete();
+            }
             cachedRelease = release;
             UpdateStore.saveRelease(appContext, release);
             long total = release.apkSize > 0 ? release.apkSize : -1L;
@@ -384,6 +388,7 @@ final class UpdateManager {
         long expectedSize = release.apkSize;
         long total = expectedSize > 0 ? expectedSize : -1L;
         long bytes = 0L;
+        File verifyFile = verificationFileFor(apkFile);
         HttpURLConnection connection = null;
         try {
             connection = openConnection(release.apkUrl, false, 15000, 30000);
@@ -419,18 +424,24 @@ final class UpdateManager {
             if (expectedSize > 0 && partFile.length() != expectedSize) {
                 throw new DownloadValidationException("安装包大小校验失败");
             }
-            verifyDigest(partFile, release.apkDigest);
-            verifyApk(partFile, release);
+            if (verifyFile.exists()) {
+                verifyFile.delete();
+            }
+            if (!partFile.renameTo(verifyFile)) {
+                throw new DownloadValidationException("安装包校验失败");
+            }
+            verifyDigest(verifyFile, release.apkDigest);
+            verifyApk(verifyFile, release);
 
             boolean moved;
             synchronized (FILE_LOCK) {
                 if (apkFile.exists()) {
                     apkFile.delete();
                 }
-                moved = partFile.renameTo(apkFile);
+                moved = verifyFile.renameTo(apkFile);
                 if (!moved) {
                     try {
-                        Files.move(partFile.toPath(), apkFile.toPath(),
+                        Files.move(verifyFile.toPath(), apkFile.toPath(),
                                 StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
                         moved = apkFile.isFile();
                     } catch (Exception ignored) {
@@ -447,6 +458,7 @@ final class UpdateManager {
             finishDownload(done, null);
         } catch (Exception e) {
             partFile.delete();
+            verifyFile.delete();
             String message = downloadErrorMessage(e);
             Log.w(TAG, "Update download failed: " + release.tagName, e);
             DownloadState failed = new DownloadState(FAILED, bytes, total, message, null, release.tagName);
@@ -666,6 +678,12 @@ final class UpdateManager {
 
     private String apkFileName(UpdateRelease release) {
         return "Memos-" + sanitizeTag(release.tagName) + ".apk";
+    }
+
+    private static File verificationFileFor(File apkFile) {
+        String name = apkFile.getName();
+        String base = name.endsWith(".apk") ? name.substring(0, name.length() - 4) : name;
+        return new File(apkFile.getParentFile(), base + ".verify.apk");
     }
 
     private static String sanitizeTag(String tag) {

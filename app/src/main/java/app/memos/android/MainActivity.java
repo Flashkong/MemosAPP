@@ -242,6 +242,9 @@ public class MainActivity extends Activity {
             showSetup();
         }
         handleChangeServerIntent(getIntent());
+        UpdateManager updateManager = UpdateManager.get(this);
+        updateManager.cleanupIfInstalled(this);
+        updateManager.checkForUpdates(true, (release, hasUpdate, error) -> refreshUpdateButtonState());
     }
 
     @Override
@@ -720,7 +723,24 @@ public class MainActivity extends Activity {
     }
 
     private void openUpdatePage() {
-        // Wired in the update feature task.
+        ThemePalette palette = resolveCurrentPalette();
+        Intent intent = new Intent(this, UpdateActivity.class);
+        intent.putExtra(UpdateActivity.EXTRA_PALETTE, ThemePalette.toJson(palette));
+        if (settingsDialog != null && settingsDialog.isShowing()) {
+            settingsDialog.dismiss();
+        }
+        startActivity(intent);
+    }
+
+    private void refreshUpdateButtonState() {
+        if (updateButtonView == null) {
+            return;
+        }
+        boolean hasUpdate = UpdateManager.hasUpdate(this);
+        updateButtonView.setText(hasUpdate ? R.string.settings_has_update : R.string.settings_check_update);
+        if (updateDotView != null) {
+            updateDotView.setVisibility(hasUpdate ? View.VISIBLE : View.GONE);
+        }
     }
 
     private void configureBottomSheet(Dialog dialog, boolean adjustResize) {
@@ -956,6 +976,7 @@ public class MainActivity extends Activity {
         urlInput.setText(currentBaseUrl);
         urlInput.setSelection(urlInput.length());
         ThemeUi.applySettingsSheet(content, resolveCurrentPalette());
+        refreshUpdateButtonState();
         final Dialog dialog = new Dialog(this);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         dialog.setContentView(content);
@@ -1578,6 +1599,9 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         systemDark = isSystemDarkMode();
+        UpdateManager updateManager = UpdateManager.get(this);
+        updateManager.cleanupIfInstalled(this);
+        refreshUpdateButtonState();
         if (webView != null) {
             webView.onResume();
             if (!setupMode && currentBaseUrl != null) {

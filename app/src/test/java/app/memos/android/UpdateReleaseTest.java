@@ -58,6 +58,17 @@ public class UpdateReleaseTest {
     }
 
     @Test
+    public void formatsAssetSizesForDisplay() {
+        assertEquals("0 B", UpdateRelease.formatSize(0));
+        assertEquals("0 B", UpdateRelease.formatSize(-10));
+        assertEquals("512 B", UpdateRelease.formatSize(512));
+        assertEquals("1.0 KB", UpdateRelease.formatSize(1024));
+        assertEquals("120.6 KB", UpdateRelease.formatSize(123456));
+        assertEquals("1.0 MB", UpdateRelease.formatSize(1048576));
+        assertEquals("11.8 MB", UpdateRelease.formatSize(12345678));
+    }
+
+    @Test
     public void serializesAndRoundTripsRelease() {
         UpdateRelease release = UpdateRelease.fromJson(RELEASE_JSON);
         assertNotNull(release);
