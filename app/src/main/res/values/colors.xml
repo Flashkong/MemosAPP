@@ -5,7 +5,7 @@
     <color name="canvas_paper">#F5EDE4</color>
 
     <color name="setup_background">#F7F6F1</color>
-    <color name="launcher_background">#B9C9BA</color>
+    <color name="launcher_background">#FFFFFF</color>
     <color name="logo_tile">#B9C9BA</color>
     <color name="brand">#22382B</color>
     <color name="brand_pressed">#16271D</color>
