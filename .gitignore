@@ -14,6 +14,7 @@ release-signing.properties
 *.apk
 *.aab
 .DS_Store
+local-scripts/
 
 # Internal design notes, verification reports and device screenshots
 docs/
