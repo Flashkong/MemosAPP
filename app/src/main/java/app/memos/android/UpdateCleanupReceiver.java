@@ -10,6 +10,10 @@ public class UpdateCleanupReceiver extends BroadcastReceiver {
         if (context == null || intent == null) {
             return;
         }
+        if (UpdateManager.ACTION_CLEANUP_CHECK.equals(intent.getAction())) {
+            UpdateManager.handleCleanupCheck(context, intent);
+            return;
+        }
         if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(intent.getAction())) {
             UpdateManager.cleanupAllUpdateFiles(context);
         }

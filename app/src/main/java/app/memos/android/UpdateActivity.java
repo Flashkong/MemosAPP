@@ -504,6 +504,7 @@ public class UpdateActivity extends Activity {
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
             intent.setClipData(ClipData.newRawUri("apk", uri));
             startActivity(intent);
+            manager.schedulePostInstallCleanup(this);
         } catch (Exception e) {
             Toast.makeText(this, R.string.update_install_failed, Toast.LENGTH_SHORT).show();
         }

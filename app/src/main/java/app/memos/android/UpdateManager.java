@@ -1,8 +1,12 @@
 package app.memos.android;
 
+import android.app.AlarmManager;
+import android.app.PendingIntent;
 import android.content.Context;
+import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -67,6 +71,12 @@ final class UpdateManager {
     }
 
     private static final String TAG = "UpdateManager";
+    static final String ACTION_CLEANUP_CHECK = "app.memos.android.action.CLEANUP_CHECK";
+    static final String EXTRA_CLEANUP_DEADLINE = "app.memos.android.extra.CLEANUP_DEADLINE";
+    private static final long CLEANUP_FIRST_DELAY_MS = 6_000L;
+    private static final long CLEANUP_RETRY_INTERVAL_MS = 8_000L;
+    private static final long CLEANUP_MAX_DURATION_MS = 5 * 60_000L;
+    private static final int CLEANUP_ALARM_REQUEST_CODE = 4201;
     private static final String LATEST_RELEASE_URL =
             "https://api.github.com/repos/Flashkong/MemosAPP/releases/latest";
     private static final long CACHE_MAX_AGE_MS = 5 * 60 * 1000L;
@@ -639,6 +649,81 @@ final class UpdateManager {
             if (removedCurrentStateFile) {
                 downloadState = DownloadState.idle();
             }
+        }
+    }
+
+    void schedulePostInstallCleanup(Context context) {
+        if (context == null) {
+            return;
+        }
+        Context app = context.getApplicationContext() != null ? context.getApplicationContext() : context;
+        long deadline = SystemClock.elapsedRealtime() + CLEANUP_MAX_DURATION_MS;
+        scheduleCleanupCheck(app, deadline, CLEANUP_FIRST_DELAY_MS);
+    }
+
+    static void handleCleanupCheck(Context context, Intent intent) {
+        if (context == null) {
+            return;
+        }
+        Context app = context.getApplicationContext() != null ? context.getApplicationContext() : context;
+        UpdateRelease release = UpdateStore.loadRelease(app);
+        if (release == null) {
+            return;
+        }
+        if (UpdateVersion.isInstalled(getCurrentVersionName(app), release.versionName)) {
+            cleanupAllUpdateFiles(app);
+            return;
+        }
+        File dir = new File(app.getFilesDir(), "updates");
+        File[] files = dir.listFiles();
+        boolean hasPendingFile = false;
+        if (files != null) {
+            for (File file : files) {
+                if (file.isFile()) {
+                    hasPendingFile = true;
+                    break;
+                }
+            }
+        }
+        if (!hasPendingFile) {
+            return;
+        }
+        long now = SystemClock.elapsedRealtime();
+        long deadline = intent != null ? intent.getLongExtra(EXTRA_CLEANUP_DEADLINE, 0L) : 0L;
+        if (deadline <= 0L) {
+            deadline = now + CLEANUP_MAX_DURATION_MS;
+        }
+        if (now >= deadline) {
+            return;
+        }
+        long delay = Math.min(CLEANUP_RETRY_INTERVAL_MS, deadline - now);
+        scheduleCleanupCheck(app, deadline, delay);
+    }
+
+    private static void scheduleCleanupCheck(Context context, long deadline, long delayMs) {
+        try {
+            AlarmManager alarmManager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+            if (alarmManager == null) {
+                return;
+            }
+            Intent intent = new Intent(context, UpdateCleanupReceiver.class);
+            intent.setAction(ACTION_CLEANUP_CHECK);
+            intent.putExtra(EXTRA_CLEANUP_DEADLINE, deadline);
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                flags |= PendingIntent.FLAG_IMMUTABLE;
+            }
+            PendingIntent pending = PendingIntent.getBroadcast(
+                    context, CLEANUP_ALARM_REQUEST_CODE, intent, flags);
+            if (pending == null) {
+                return;
+            }
+            alarmManager.setAndAllowWhileIdle(
+                    AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                    SystemClock.elapsedRealtime() + Math.max(0L, delayMs),
+                    pending);
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Unable to schedule post-install cleanup", e);
         }
     }
 
