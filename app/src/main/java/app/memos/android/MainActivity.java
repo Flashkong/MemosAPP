@@ -2,7 +2,6 @@ package app.memos.android;
 
 import android.Manifest;
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.app.Dialog;
 import android.app.DownloadManager;
 import android.content.ActivityNotFoundException;
@@ -154,7 +153,11 @@ public class MainActivity extends Activity {
     private String pendingDownloadMimeType;
 
     private Dialog settingsDialog;
-    private AlertDialog clearDataDialog;
+    private Dialog clearDataDialog;
+    private View settingsSheetView;
+    private View confirmSheetView;
+    private TextView updateButtonView;
+    private View updateDotView;
 
     private int topInsetPx;
     private float topBarTouchDownX;
@@ -693,10 +696,50 @@ public class MainActivity extends Activity {
             if (setupMode || webView == null || errorOverlay.getVisibility() == View.VISIBLE) {
                 return;
             }
+            if (settingsDialog != null && settingsDialog.isShowing() && settingsSheetView != null) {
+                ThemeUi.applySettingsSheet(settingsSheetView, palette);
+            }
+            if (clearDataDialog != null && clearDataDialog.isShowing() && confirmSheetView != null) {
+                ThemeUi.applyConfirmDialog(confirmSheetView, palette);
+            }
             if (palette.barColor != currentSurfaceColor) {
                 applySurfaceColor(palette.barColor, true);
             }
         });
+    }
+
+    private ThemePalette resolveCurrentPalette() {
+        if (currentPalette != null) {
+            return currentPalette;
+        }
+        ThemePalette stored = ThemeStore.load(this);
+        if (stored != null) {
+            return stored;
+        }
+        return ThemePalette.defaultsFor("light");
+    }
+
+    private void openUpdatePage() {
+        // Wired in the update feature task.
+    }
+
+    private void configureBottomSheet(Dialog dialog, boolean adjustResize) {
+        Window dialogWindow = dialog.getWindow();
+        if (dialogWindow == null) {
+            return;
+        }
+        dialogWindow.setWindowAnimations(R.style.SettingsSheetAnimation);
+        dialogWindow.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        dialogWindow.setGravity(Gravity.BOTTOM);
+        dialogWindow.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        WindowManager.LayoutParams attributes = dialogWindow.getAttributes();
+        attributes.width = ViewGroup.LayoutParams.MATCH_PARENT;
+        attributes.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+        attributes.dimAmount = 0.45f;
+        dialogWindow.setAttributes(attributes);
+        if (adjustResize) {
+            dialogWindow.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        }
     }
 
     private void onThemeReportedFromJs(String color, String appearance) {
@@ -904,26 +947,20 @@ public class MainActivity extends Activity {
         final TextView cacheButton = content.findViewById(R.id.settings_cache_button);
         final TextView clearButton = content.findViewById(R.id.settings_clear_button);
         final TextView cancelButton = content.findViewById(R.id.settings_cancel_button);
+        final TextView updateButton = content.findViewById(R.id.settings_update_button);
+
+        updateButtonView = updateButton;
+        updateDotView = content.findViewById(R.id.settings_update_dot);
+        settingsSheetView = content;
 
         urlInput.setText(currentBaseUrl);
         urlInput.setSelection(urlInput.length());
+        ThemeUi.applySettingsSheet(content, resolveCurrentPalette());
         final Dialog dialog = new Dialog(this);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         dialog.setContentView(content);
         dialog.setCanceledOnTouchOutside(true);
-        Window dialogWindow = dialog.getWindow();
-        if (dialogWindow != null) {
-            dialogWindow.setWindowAnimations(R.style.SettingsSheetAnimation);
-            dialogWindow.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            dialogWindow.setGravity(Gravity.BOTTOM);
-            dialogWindow.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-            WindowManager.LayoutParams attributes = dialogWindow.getAttributes();
-            attributes.width = ViewGroup.LayoutParams.MATCH_PARENT;
-            attributes.height = ViewGroup.LayoutParams.WRAP_CONTENT;
-            attributes.dimAmount = 0.45f;
-            dialogWindow.setAttributes(attributes);
-            dialogWindow.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-        }
+        configureBottomSheet(dialog, true);
 
         final boolean[] busy = new boolean[] {false};
 
@@ -1012,25 +1049,14 @@ public class MainActivity extends Activity {
             if (busy[0]) {
                 return;
             }
-            clearDataDialog = new AlertDialog.Builder(MainActivity.this)
-                    .setTitle(R.string.clear_confirm_title)
-                    .setMessage(R.string.clear_confirm_message)
-                    .setNegativeButton(R.string.settings_cancel, null)
-                    .setPositiveButton(R.string.clear_confirm_ok, (confirm, which) -> {
-                        if (dialog.isShowing()) {
-                            dialog.dismiss();
-                        }
-                        hideErrorOverlay();
-                        clearWebData(() -> {
-                            if (isFinishing() || isDestroyed() || currentBaseUrl == null) {
-                                return;
-                            }
-                            webView.loadUrl(currentBrowserUrl());
-                            Toast.makeText(MainActivity.this, R.string.toast_data_cleared, Toast.LENGTH_SHORT).show();
-                        });
-                    })
-                    .create();
-            clearDataDialog.show();
+            showClearDataConfirm(dialog);
+        });
+
+        updateButton.setOnClickListener(view -> {
+            if (busy[0]) {
+                return;
+            }
+            openUpdatePage();
         });
 
         cancelButton.setOnClickListener(view -> dialog.dismiss());
@@ -1038,10 +1064,53 @@ public class MainActivity extends Activity {
         dialog.setOnDismissListener(ignored -> {
             if (settingsDialog == dialog) {
                 settingsDialog = null;
+                settingsSheetView = null;
+                updateButtonView = null;
+                updateDotView = null;
             }
         });
 
         settingsDialog = dialog;
+        dialog.show();
+    }
+
+    private void showClearDataConfirm(Dialog settingsDialog) {
+        if (clearDataDialog != null && clearDataDialog.isShowing()) {
+            return;
+        }
+        View content = LayoutInflater.from(this).inflate(R.layout.dialog_confirm, null);
+        confirmSheetView = content;
+        ThemeUi.applyConfirmDialog(content, resolveCurrentPalette());
+        final Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        dialog.setContentView(content);
+        dialog.setCanceledOnTouchOutside(true);
+        configureBottomSheet(dialog, false);
+
+        TextView cancel = content.findViewById(R.id.confirm_cancel_button);
+        TextView confirm = content.findViewById(R.id.confirm_ok_button);
+        cancel.setOnClickListener(view -> dialog.dismiss());
+        confirm.setOnClickListener(view -> {
+            dialog.dismiss();
+            if (settingsDialog != null && settingsDialog.isShowing()) {
+                settingsDialog.dismiss();
+            }
+            hideErrorOverlay();
+            clearWebData(() -> {
+                if (isFinishing() || isDestroyed() || currentBaseUrl == null) {
+                    return;
+                }
+                webView.loadUrl(currentBrowserUrl());
+                Toast.makeText(MainActivity.this, R.string.toast_data_cleared, Toast.LENGTH_SHORT).show();
+            });
+        });
+        dialog.setOnDismissListener(ignored -> {
+            if (clearDataDialog == dialog) {
+                clearDataDialog = null;
+                confirmSheetView = null;
+            }
+        });
+        clearDataDialog = dialog;
         dialog.show();
     }
 

@@ -166,6 +166,21 @@ final class ThemePalette {
         return appearance;
     }
 
+    static int pressedColor(int fill, int foreground) {
+        return blend(fill, foreground, 0.12f);
+    }
+
+    static int disabledColor(int fill, int surface) {
+        return blend(fill, surface, 0.5f);
+    }
+
+    private static int blend(int from, int to, float ratio) {
+        int r = Math.round(((from >> 16) & 0xFF) + (((to >> 16) & 0xFF) - ((from >> 16) & 0xFF)) * ratio);
+        int g = Math.round(((from >> 8) & 0xFF) + (((to >> 8) & 0xFF) - ((from >> 8) & 0xFF)) * ratio);
+        int b = Math.round((from & 0xFF) + ((to & 0xFF) - (from & 0xFF)) * ratio);
+        return 0xFF000000 | (r << 16) | (g << 8) | b;
+    }
+
     static String toHex(int color) {
         return String.format(Locale.ROOT, "#%06x", color & 0xFFFFFF);
     }

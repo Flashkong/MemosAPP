@@ -115,6 +115,13 @@ public class ThemePaletteTest {
     }
 
     @Test
+    public void derivesPressedAndDisabledColorsDeterministically() {
+        assertEquals(0xFF2E3D4B, ThemePalette.pressedColor(0xFF112233, 0xFFFFFFFF));
+        assertEquals(0xFF889199, ThemePalette.disabledColor(0xFF112233, 0xFFFFFFFF));
+        assertEquals(0xFF8D8D8D, ThemePalette.disabledColor(0xFF1A1A1A, 0xFFFFFFFF));
+    }
+
+    @Test
     public void invalidSnapshotFallsBackSafely() {
         ThemePalette palette = ThemePalette.fromSnapshot("not json");
         ThemePalette empty = ThemePalette.fromSnapshot("");

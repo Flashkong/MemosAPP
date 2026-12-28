@@ -20,6 +20,9 @@
 
     <string name="settings_title">设置</string>
     <string name="settings_subtitle">切换服务器后需要重新登录。</string>
+    <string name="settings_check_update">检测更新</string>
+    <string name="settings_has_update">有更新</string>
+    <string name="settings_checking_update">检测中…</string>
     <string name="settings_url_hint">服务器地址，例如 http://192.168.1.10:5230</string>
     <string name="settings_save">保存并切换</string>
     <string name="settings_reload">重新加载</string>
