@@ -107,6 +107,14 @@ jobs:
           )
           cat "dist/SHA256SUMS.txt"
 
+      - name: Generate release notes
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        shell: bash
+        run: |
+          bash .github/scripts/generate-release-notes.sh "$TAG" "dist/SHA256SUMS.txt" > dist/RELEASE_NOTES.md
+          test -s dist/RELEASE_NOTES.md
+
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v4
         with:
@@ -121,7 +129,8 @@ jobs:
         run: |
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "dist/Memos-${TAG}.apk" dist/SHA256SUMS.txt --clobber
+            gh release edit "$TAG" --title "$TAG" --notes-file dist/RELEASE_NOTES.md
           else
             gh release create "$TAG" "dist/Memos-${TAG}.apk" dist/SHA256SUMS.txt \
-              --title "$TAG" --generate-notes
+              --title "$TAG" --notes-file dist/RELEASE_NOTES.md
           fi
