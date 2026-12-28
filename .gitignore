@@ -1,0 +1,19 @@
+.gradle/
+.gradle-user/
+local.properties
+*.iml
+.idea/
+target/
+build/
+app/build/
+.kotlin/
+*.jks
+*.keystore
+signing/
+release-signing.properties
+*.apk
+*.aab
+.DS_Store
+
+# Internal design notes, verification reports and device screenshots
+docs/

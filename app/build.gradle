@@ -1,0 +1,80 @@
+plugins {
+    id 'com.android.application'
+}
+
+def envOrNull = { String name ->
+    def value = System.getenv(name)
+    value != null && !value.trim().isEmpty() ? value.trim() : null
+}
+
+def releaseStorePath = envOrNull('MEMOS_RELEASE_STORE_FILE')
+def releaseStorePassword = envOrNull('MEMOS_RELEASE_STORE_PASSWORD')
+def releaseKeyAlias = envOrNull('MEMOS_RELEASE_KEY_ALIAS')
+def releaseKeyPassword = envOrNull('MEMOS_RELEASE_KEY_PASSWORD')
+def hasReleaseSigning = releaseStorePath != null && releaseStorePassword != null
+        && releaseKeyAlias != null && releaseKeyPassword != null
+        && rootProject.file(releaseStorePath).exists()
+def requireReleaseSigning = envOrNull('MEMOS_REQUIRE_RELEASE_SIGNING') == '1'
+
+if (requireReleaseSigning && !hasReleaseSigning) {
+    throw new GradleException('Release signing is required but MEMOS_RELEASE_* values or keystore file are missing.')
+}
+
+def envVersionCode = envOrNull('MEMOS_VERSION_CODE')
+def envVersionName = envOrNull('MEMOS_VERSION_NAME')
+
+android {
+    namespace 'app.memos.android'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'app.memos.android'
+        minSdk 26
+        targetSdk 35
+        versionCode envVersionCode != null ? envVersionCode.toInteger() : 1
+        versionName envVersionName != null ? envVersionName : '1.0.0'
+    }
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            release {
+                storeFile rootProject.file(releaseStorePath)
+                storePassword releaseStorePassword
+                keyAlias releaseKeyAlias
+                keyPassword releaseKeyPassword
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            minifyEnabled false
+        }
+        release {
+            if (hasReleaseSigning) {
+                signingConfig signingConfigs.release
+            } else {
+                // Local development fallback; release publishing requires the release keystore.
+                signingConfig signingConfigs.debug
+            }
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    android.applicationVariants.all { variant ->
+        variant.outputs.all {
+            outputFileName = "Memos-${variant.name}.apk"
+        }
+    }
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.12.1'
+
+    testImplementation 'junit:junit:4.13.2'
+}

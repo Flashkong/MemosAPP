@@ -1,0 +1,8 @@
+plugins {
+    id 'com.android.application' version '8.7.3' apply false
+}
+
+allprojects {
+    // Keep every build output under the repository-level target/ directory.
+    buildDir = rootProject.file("target/${project.name}")
+}

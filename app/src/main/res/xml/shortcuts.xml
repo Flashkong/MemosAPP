@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:exported="true"
+        android:icon="@drawable/ic_shortcut_settings"
+        android:shortcutId="change_server"
+        android:shortcutLongLabel="@string/shortcut_change_server_long"
+        android:shortcutShortLabel="@string/shortcut_change_server_short">
+        <intent
+            android:action="app.memos.android.action.CHANGE_SERVER"
+            android:targetClass="app.memos.android.MainActivity"
+            android:targetPackage="app.memos.android" />
+    </shortcut>
+</shortcuts>
